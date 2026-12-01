@@ -1,0 +1,19 @@
+# Pinned, verified together on Python 3.13 (2026-12-01).
+ccxt==4.5.95
+aiohttp==3.14.5
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+SQLAlchemy[asyncio]==2.1.9
+asyncpg==0.32.0
+aiosqlite==0.22.1
+pydantic==2.14.4
+pydantic-settings==2.16.3
+PyYAML==6.0.4
+pyotp==2.12.2
+argon2-cffi==25.1.0
+cryptography==50.0.2
+PyJWT==2.15.1
+prometheus-client==0.26.0
+numpy==2.5.5
+pandas==3.1.2
+httpx==0.29.0

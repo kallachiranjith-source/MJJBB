@@ -1,0 +1,14 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: littlelearning
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend:8000"]
+
+# Suggested alerts (add an Alertmanager to deliver them):
+#   ll_quote_age_seconds > 30            feed stale
+#   increase(ll_feed_reconnects_total[10m]) > 10
+#   ll_kill_switch_engaged == 1
+#   abs(ll_exchange_clock_offset_ms) > 2000

@@ -1,0 +1,99 @@
+# Little Learning 2.0: production stack.
+#   cp .env.example .env   # then fill in secrets
+#   docker compose up -d --build
+#   docker compose --profile monitoring up -d   # + Prometheus & Grafana
+#
+# `restart: unless-stopped` + Docker enabled at boot (systemctl enable docker) gives automatic
+# start after reboot and automatic restart after crashes. All persistent state lives in named volumes.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }   # log rotation
+
+services:
+  db:
+    image: timescale/timescaledb:2.26.0-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: littlelearning
+      POSTGRES_USER: littlelearning
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U littlelearning -d littlelearning"]
+      interval: 10s
+      retries: 10
+    logging: *logging
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      LL_ENVIRONMENT: production
+      LL_DATABASE_URL: postgresql+asyncpg://littlelearning:${POSTGRES_PASSWORD}@db:5432/littlelearning
+      LL_MASTER_KEYS: ${LL_MASTER_KEYS:?set LL_MASTER_KEYS in .env}
+      LL_JWT_SECRET: ${LL_JWT_SECRET:?set LL_JWT_SECRET in .env}
+      LL_COOKIE_SECURE: "true"
+      LL_IP_ALLOWLIST: ${LL_IP_ALLOWLIST:-}
+    logging: *logging
+
+  frontend:
+    build: { context: ./frontend, args: { BACKEND_URL: "http://backend:8000" } }
+    restart: unless-stopped
+    depends_on: [backend]
+    logging: *logging
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    depends_on: [frontend, backend]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logging
+
+  backup:
+    image: timescale/timescaledb:2.26.0-pg17
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - backups:/backups
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    logging: *logging
+
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    profiles: [monitoring]
+    restart: unless-stopped
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:12.2.1
+    profiles: [monitoring]
+    restart: unless-stopped
+    ports: ["127.0.0.1:3001:3000"]   # reach via SSH tunnel only
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes: [grafana:/var/lib/grafana]
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+  backups:
+  promdata:
+  grafana:

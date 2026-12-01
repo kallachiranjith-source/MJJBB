@@ -1,0 +1,73 @@
+# Market universe and data-collection configuration.
+#
+# Exchange eligibility was verified from the build server on 2026-12-01:
+#   kraken            public REST + WebSocket OK
+#   coinbaseexchange  public REST OK (WebSocket host not yet allowlisted on the build server)
+#   binance           api.binance.com returned HTTP 451 (regional restriction).
+#                     Public market data works via the official mirror data-api.binance.vision,
+#                     which is used here for DATA ONLY. Trading through Binance depends on
+#                     the operator's jurisdiction and account eligibility.
+#   bybit             HTTP 403 from the build server (regional restriction) -> disabled.
+#   coindcx           not yet integrated (no CCXT adapter; needs a custom adapter).
+# Re-verify from YOUR deployment server: `python -m app.cli check-exchanges`.
+
+assets: [BTC, ETH, SOL, BNB, XRP]
+
+exchanges:
+  binance:
+    enabled: true
+    quote: USDT
+    role: history          # deep historical backfill (supports paginated `since`)
+    public_api_override: https://data-api.binance.vision/api/v3
+    websocket: false
+    poll_seconds: 3
+  kraken:
+    enabled: true
+    quote: USD
+    role: live
+    websocket: true
+    poll_seconds: 3
+    week_anchor: thursday   # Kraken 1w candles open Thursday 00:00 UTC (verified)
+  coinbaseexchange:
+    enabled: true
+    quote: USD
+    role: live
+    websocket: false
+    poll_seconds: 3
+  bybit:
+    enabled: false
+    quote: USDT
+    role: live
+    websocket: false
+    poll_seconds: 3
+
+# Timeframes the platform maintains. Where an exchange does not offer one natively
+# it is resampled from a smaller native timeframe (marked source=resampled).
+timeframes: [1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w]
+
+# Days of history to backfill per timeframe (per exchange/symbol).
+backfill_days:
+  1m: 7
+  5m: 30
+  15m: 90
+  30m: 180
+  1h: 1095
+  4h: 2190
+  1d: 3650
+  1w: 3650
+
+# Which exchanges receive full backfill. Others keep only recent bars
+# (e.g. Kraken's OHLC endpoint only returns the most recent 720 bars).
+backfill_exchanges: [binance]
+recent_bars_other_exchanges: 500
+
+scanner:
+  quotes: [USDT, USD]
+  min_quote_volume_24h: 20000000     # USD-equivalent
+  max_spread_bps: 15
+  min_history_days: 180               # excludes newly launched tokens
+  max_annualised_volatility: 2.5      # 250%
+  min_annualised_volatility: 0.05     # below this the asset behaves like a pegged/stable coin
+  max_candidates: 40
+  exclude_bases: [USDT, USDC, DAI, FDUSD, TUSD, BUSD, USDP, PYUSD, EUR, GBP, USD1, USDE]
+  exclude_patterns: ["UP", "DOWN", "BULL", "BEAR", "3L", "3S"]
